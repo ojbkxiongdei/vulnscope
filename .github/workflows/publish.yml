@@ -1,0 +1,70 @@
+name: 每小时同步并发布漏洞情报
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vuln-scope-production
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: 运行数据处理测试
+        run: python3 -m unittest discover -s tests
+      - name: 获取 CVE 官方发布版本
+        id: version
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          baseline=$(python3 scripts/sync.py --mode prepare)
+          echo "day=$baseline" >> "$GITHUB_OUTPUT"
+      - name: 复用当天的全量数据
+        uses: actions/cache@v5
+        with:
+          path: .cache/base-v1-${{ steps.version.outputs.day }}
+          key: cve-${{ steps.version.outputs.day }}-${{ hashFiles('scripts/sync.py') }}
+      - name: 同步并生成静态文件
+        run: python3 scripts/sync.py --mode prepared
+      - name: 校验全部索引、原文摘录与详情
+        run: python3 scripts/verify.py
+      - name: 生成 GitHub Pages 发布包
+        if: vars.PAGES_TARGET != 'cloudflare'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+      - name: 发布到 Cloudflare Pages
+        if: vars.PAGES_TARGET == 'cloudflare'
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy site --project-name=${{ vars.CLOUDFLARE_PROJECT_NAME }} --branch=${{ github.event.repository.default_branch }}
+
+  github-pages:
+    if: vars.PAGES_TARGET != 'cloudflare'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: 发布到 GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
