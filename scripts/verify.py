@@ -1,11 +1,15 @@
 """在发布前逐条校验静态索引和详情。"""
+import argparse
 import base64
 from collections import Counter
 import gzip
 import json
 from pathlib import Path
 
-from sync import SITE, bucket, index_row
+if __package__:
+    from .sync import SITE, bucket, index_row
+else:
+    from sync import SITE, bucket, index_row
 
 
 def read(path: Path):
@@ -18,9 +22,27 @@ def read(path: Path):
     return json.loads(gzip.decompress(compressed))
 
 
-def verify():
+def verify_zh(row):
+    zh = row.get("zh", {})
+    for field in ("description", "solutions", "workarounds", "excerpt", "kev"):
+        if field not in row:
+            continue
+        raw = row[field][1] if field == "kev" else row[field]
+        target = zh.get(field)
+        if isinstance(raw, list):
+            valid = isinstance(target, list) and len(target) == len(raw) and all(
+                isinstance(t, str) and (t.strip() or not s.strip()) for s, t in zip(raw, target))
+        else:
+            valid = isinstance(target, str) and (target.strip() or not raw.strip())
+        if not valid:
+            raise ValueError(f"{row['id']} 译文缺失或错位：{field}")
+
+
+def verify(require_zh=False):
     folder = SITE / "data"
     info, rows = read(folder / "latest.js")
+    if require_zh and info.get("translation", {}).get("count") != info["total"]:
+        raise ValueError("中文译文总数与原文不符")
     index = {row[0]: row for row in rows}
     for batch in info["batches"]:
         for row in read(folder / (batch + ".js")):
@@ -32,6 +54,9 @@ def verify():
     stats = Counter()
     for path in folder.glob("[0-9]*.js"):
         for key, row in read(path).items():
+            if require_zh:
+                verify_zh(row)
+                stats["中英对照"] += 1
             if path.stem != bucket(key) or index.pop(key, None) != index_row(row):
                 raise ValueError(f"{key} 详情和索引不符")
             if row.get("excerpt") and row["excerpt"] not in row["description"]:
@@ -47,4 +72,6 @@ def verify():
 
 
 if __name__ == "__main__":
-    verify()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--require-zh", action="store_true")
+    verify(parser.parse_args().require_zh)

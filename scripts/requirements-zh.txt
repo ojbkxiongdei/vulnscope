@@ -1,0 +1,6 @@
+# Firefox Translations 的 CPU 推理引擎。只安装已校验的预编译 wheel。
+fxtranslate==0.5.0 \
+    --hash=sha256:d57659694bfd96ee1f5ff0b15fb2a48aa2a325c7562f50d1e2b120139d1ac964 \
+    --hash=sha256:16e02b37bcfd331cdf80772ecec5cf76b788d3a233ef5e8c0c8b511c4a448a85 \
+    --hash=sha256:d28492b0091c826d6955ebd49229e84de1bbb8d64deceb5958b509a4059644d8 \
+    --hash=sha256:fa8238a43e189a70a9abae8a5cd3c5b1585e32e1a28184616a6352028fb7a309

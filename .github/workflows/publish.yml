@@ -2,7 +2,7 @@ name: 每小时同步并发布漏洞情报
 
 on:
   schedule:
-    - cron: '17 * * * *'
+    - cron: '17 0-23 * * *'
   workflow_dispatch:
   push:
     branches: [main, master]
@@ -19,6 +19,8 @@ jobs:
     if: github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    outputs:
+      parts: ${{ steps.plan.outputs.parts }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -39,8 +41,92 @@ jobs:
           key: cve-${{ steps.version.outputs.day }}-${{ hashFiles('scripts/sync.py') }}
       - name: 同步并生成静态文件
         run: python3 scripts/sync.py --mode prepared
-      - name: 校验全部索引、原文摘录与详情
-        run: python3 scripts/verify.py
+      - name: 读取上次发布的中文译文
+        uses: actions/cache/restore@v5
+        with:
+          path: .cache/zh-v1/memory.gz
+          key: zh-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: zh-v1-
+      - name: 按原文内容去重，拆分待翻译文本
+        id: plan
+        run: |
+          parts=$(python3 scripts/translate.py prepare --max-parts 16)
+          echo "parts=$parts" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: tasks
+          path: .cache/zh-work/tasks.gz
+          include-hidden-files: true
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        with:
+          name: stage
+          path: |
+            site/data/
+            .cache/zh-work/reused.gz
+          include-hidden-files: true
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  translate:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.build.outputs.parts) }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: tasks
+          path: .cache/zh-work
+      - name: 安装固定版本的离线翻译引擎
+        run: |
+          python3 -m pip install --only-binary=:all: --require-hashes -r scripts/requirements-zh.txt
+      - name: 翻译新增和变更的英文段落
+        run: python3 -u scripts/translate.py work --part ${{ matrix.part }}
+      - uses: actions/upload-artifact@v6
+        with:
+          name: result-${{ matrix.part }}
+          path: .cache/zh-work/result-${{ matrix.part }}.gz
+          include-hidden-files: true
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
+
+  package:
+    needs: [build, translate]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: stage
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: result-*
+          path: .cache/zh-work
+          merge-multiple: true
+      - name: 合并译文，校验全部双语记录和来源
+        run: |
+          python3 scripts/translate.py finish
+          python3 scripts/verify.py --require-zh
+      - name: 保存校验通过的译文
+        uses: actions/cache/save@v5
+        with:
+          path: .cache/zh-v1/memory.gz
+          key: zh-v1-${{ github.run_id }}-${{ github.run_attempt }}
       - name: 生成 GitHub Pages 发布包
         if: vars.PAGES_TARGET != 'cloudflare'
         uses: actions/upload-pages-artifact@v4
@@ -56,7 +142,7 @@ jobs:
 
   github-pages:
     if: vars.PAGES_TARGET != 'cloudflare'
-    needs: build
+    needs: package
     runs-on: ubuntu-latest
     permissions:
       pages: write

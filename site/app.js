@@ -924,9 +924,26 @@ function external(url, text) {
   );
 }
 const original = (value) => '<div class="original" dir="auto">' + esc(value) + '</div>';
+function bilingual(source, zh, issuer, url) {
+  const attribution = '<span class="source-text">' + esc(issuer) + '</span>' + external(url, '查看来源');
+  if (!zh || zh === source) {
+    return '<div class="source-line">' + attribution + '</div>' + original(source);
+  }
+  return (
+    '<section class="bilingual"><div class="source-line"><span class="mt">中文机译</span>' +
+    attribution +
+    '</div><div class="translation" lang="zh-Hans">' + esc(zh) + '</div>' +
+    '<details' + (source.length < 700 ? ' open' : '') + '><summary>英文原文</summary>' +
+    '<div class="original" lang="en" dir="auto">' + esc(source) + '</div></details></section>'
+  );
+}
 function displayDetail(d) {
   const row = toIndex(d),
     code = row[6];
+  const zh = d.zh || {};
+  const cveUrl = 'https://www.cve.org/CVERecord?id=' + d.id;
+  const kevUrl = 'https://www.cisa.gov/known-exploited-vulnerabilities-catalog?search_api_fulltext=' + d.id;
+  const parallel = (raw, translated) => bilingual(raw, translated, d.issuer, cveUrl);
   const refs = {
     patch: '补丁',
     'nvd-patch': 'NVD 补丁',
@@ -954,7 +971,7 @@ function displayDetail(d) {
   const methods = [
     '公告未明确标注补丁或解决方案。请核对受影响版本，限制对相关功能的访问，并跟进厂商安全更新。',
     '请先核对受影响的版本和分支，在测试环境验证下方补丁或包含该补丁的正式版本，更新后复核版本号。',
-    '请按下方公告原文核对修复要求，完成更新后验证受影响功能。',
+    '请对照公告原文核实修复要求，完成更新后验证受影响功能。',
     '优先执行公告中的缓解措施，持续关注厂商是否发布正式修复。',
     '请在下方厂商公告或版本说明中核对修复版本，再安排更新。',
   ];
@@ -990,35 +1007,32 @@ function displayDetail(d) {
       '</span>' +
       (d.rating ? '<span>CVSS ' + esc(d.rating[1]) + ' · ' + esc(d.rating[2]) + '</span>' : '') +
       '</small>' +
+      '<h3>漏洞描述</h3>' +
+      parallel(d.description || '该记录未提供描述。', zh.description) +
       '<h3>受影响产品与版本</h3>' +
       (targets ? '<ul>' + targets + '</ul>' : '<p>未提供结构化版本，请核对公告原文。</p>') +
-      '<h3>修复与缓解</h3><p class="note">本站建议 · ' +
+      '<h3>修复与缓解</h3>' +
+      d.solutions.map((v, i) => parallel(v, zh.solutions?.[i])).join('') +
+      (d.excerpt
+        ? '<small>以下内容摘自漏洞描述，请结合上下文核对。</small>' + parallel(d.excerpt, zh.excerpt)
+        : '') +
+      (d.workarounds.length ? '<h3>临时措施</h3>' : '') +
+      d.workarounds.map((v, i) => parallel(v, zh.workarounds?.[i])).join('') +
+      (d.kev
+        ? '<h3>CISA 处置要求</h3><small>列入 KEV 目录于 ' + esc(d.kev[0]) + '</small>' +
+          bilingual(d.kev[1], zh.kev, 'CISA KEV', kevUrl)
+        : '') +
+      '<p class="note">本站建议 · ' +
       product +
       '<br>' +
       methods[code] +
       (code === 0 && temporary[d.cwe] ? '<br>临时防护可考虑以下措施。' + temporary[d.cwe] : '') +
       '</p>' +
-      d.solutions.map((v) => '<h3>修复原文 · ' + esc(d.issuer) + '</h3>' + original(v)).join('') +
-      (d.excerpt
-        ? '<h3>修复相关原文</h3><small>自动摘自下方漏洞描述，请结合上下文核对。</small>' + original(d.excerpt)
-        : '') +
-      d.workarounds.map((v) => '<h3>临时措施原文 · ' + esc(d.issuer) + '</h3>' + original(v)).join('') +
-      (d.kev
-        ? '<h3>CISA 处置要求原文</h3><small>列入 KEV 目录于 ' +
-          esc(d.kev[0]) +
-          '</small>' +
-          original(d.kev[1])
-        : '') +
       '<div class="refs">' +
       links(true) +
-      '</div><h3>漏洞描述原文</h3><small>CVE · ' +
-      esc(d.issuer) +
-      ' · ' +
-      esc(d.lang) +
-      '</small>' +
-      original(d.description || '该记录未提供描述。') +
+      '</div><h3>原文与参考链接</h3>' +
       '<div class="refs">' +
-      external('https://www.cve.org/CVERecord?id=' + d.id, 'CVE 官方记录') +
+      external(cveUrl, 'CVE 官方记录') +
       external(
         'https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/' +
           d.id.split('-')[1] +
@@ -1030,12 +1044,7 @@ function displayDetail(d) {
         '查看原始 JSON',
       ) +
       external('https://nvd.nist.gov/vuln/detail/' + d.id, 'NVD 记录') +
-      (d.kev
-        ? external(
-            'https://www.cisa.gov/known-exploited-vulnerabilities-catalog?search_api_fulltext=' + d.id,
-            'CISA KEV 目录',
-          )
-        : '') +
+      (d.kev ? external(kevUrl, 'CISA KEV 目录') : '') +
       links(false) +
       '</div>' +
       '<div class="detail-actions"><button class="control" data-copy="' +
@@ -1090,6 +1099,8 @@ $('#sources').onclick = () => {
       dateTime(Date.parse(info.logTime)) +
       '</small>' +
       external('https://github.com/CVEProject/cvelistV5', 'CVE List 官方数据仓库') +
+      '<h3>中文机译</h3><p>每次同步时使用 Firefox Translations 的简体中文模型离线翻译漏洞描述、修复建议和缓解措施。点击“英文原文”可展开对照。版本号、适用条件和操作步骤请以来源公告为准。</p>' +
+      external('https://mozilla.github.io/translations/firefox-models/', 'Mozilla 翻译模型') +
       '<h3>NIST NVD</h3><p>使用近期发布与变更记录补充评分和补丁链接，本次比对 ' +
       fmt(info.nvdCount) +
       ' 个编号。</p>' +
