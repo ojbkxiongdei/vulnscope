@@ -75,6 +75,8 @@ class TranslationTests(unittest.TestCase):
                     verify.verify_zh(row)
 
     def test_terminology_uses_source_context(self):
+        self.assertEqual(zh.terminology("In Example before 2.0, text.", "在Example之前的2.0中，内容。"),
+                         "在 Example 早于 2.0 的版本中，内容。")
         self.assertEqual(zh.terminology("A use-after-free issue.", "免费问题后的使用。"), "释放后使用问题。")
         self.assertEqual(zh.terminology("Free usage.", "免费使用。"), "免费使用。")
         self.assertEqual(zh.terminology("Input sanitization and output escaping",
@@ -84,6 +86,11 @@ class TranslationTests(unittest.TestCase):
         self.assertTrue(zh.same_versions("2.0 before 2.0.1", "2.0.1 之前的 2.0"))
         self.assertFalse(zh.same_versions("2.0 before 2.0.1", "2.0.1 之前的 2.1"))
         self.assertEqual(zh.translate("CVE-2008-6127.2a"), "CVE-2008-6127.2a")
+        self.assertEqual(zh.translate("$ echo 1.2.3"), "$ echo 1.2.3")
+        version = "1.3.1.230e50f7b89663316c70de7b0e3db6f6b9340489"
+        with patch.object(zh, "ENGINE", Mock()) as model:
+            model.translate.return_value = "版本"
+            self.assertIn(version, zh.translate("Release " + version))
         self.assertEqual(zh.translate("Upgrade to version 1.2.3 or later."), "请升级至 1.2.3 或更高版本。")
         literal = "CVE-2025-0123 https://example.org/1.2.3 " + chr(96) + "app --check" + chr(96)
         self.assertEqual(zh.translate(literal), literal)

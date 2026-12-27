@@ -40,6 +40,8 @@ VERSION = "firefox-zh-hans-v1"
 VERBATIM = re.compile(r"https?://[^\s<>\"一-鿿]+|[\x60][^\x60\n]+[\x60]|\b(?:CVE-\d{4}-\d+(?:\.\d+[a-zA-Z]?)?|GHSA-[\w-]+|[a-fA-F0-9]{20,})\b")
 VERSION_NUM = re.compile(r"(?<!\d)\d+(?:\.(?:\d+|[xX*]))+(?!\d)")
 NUMBERS = re.compile(r"\d+(?:\.+(?:\d+|[xX*]))*")
+# 版本号可能紧连提交摘要或表达式。常规分词造成数字错位时保留完整标识符。
+TECHNICAL = re.compile(r"(?<!\S)\S*\d\S*|" + VERBATIM.pattern)
 LATIN = re.compile(r"[A-Za-z]{2,}")
 BOUNDARY = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9(\[])")
 PACKAGE_RANGE = re.compile(
@@ -158,10 +160,13 @@ def translate(text):
         if line.strip().startswith(chr(96) * 3):
             code = not code
             lines.append(line)
-        elif code or not LATIN.search(line):
+        elif code or line.lstrip().startswith("$ ") or not LATIN.search(line):
             lines.append(line)
         else:
-            lines.append(pieces(line, VERBATIM, prose))
+            translated = pieces(line, VERBATIM, prose)
+            if not same_versions(line, translated):
+                translated = pieces(line, TECHNICAL, prose)
+            lines.append(translated)
     result = "\n".join(lines).strip()
     if not result and text.strip():
         raise ValueError("译文缺失")
@@ -186,6 +191,11 @@ def strings(row):
 
 def terminology(source, chinese):
     """结合原文纠正常见的安全术语误译。缓存的译文也会应用同一套规则。"""
+    before = re.match(r"^In ([\w.+-]+) before (v?\d+(?:\.\d+)+),", source, re.I)
+    if before:
+        product, version = before.groups()
+        prefix = rf"^在\s*{re.escape(product)}\s*之前的\s*{re.escape(version)}\s*中[,，]"
+        chinese = re.sub(prefix, f"在 {product} 早于 {version} 的版本中，", chinese, flags=re.I)
     if not re.search("[一-鿿]", chinese) and not re.search(r"https?://", chinese):
         chinese = re.sub(r"\bXSS\b", "跨站脚本（XSS）", chinese)
         chinese = re.sub(r"\bCSRF\b", "跨站请求伪造（CSRF）", chinese)
