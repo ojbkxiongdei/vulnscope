@@ -37,8 +37,9 @@ MEMORY = CACHE / "zh-v1" / "memory.gz"
 VERSION = "firefox-zh-hans-v1"
 
 # 只有自然语言送入模型。保留网址、代码、CVE 编号与明确的版本号。
-VERBATIM = re.compile(r"https?://[^\s<>\"一-鿿]+|[\x60][^\x60\n]+[\x60]|\b(?:CVE-\d{4}-\d+|GHSA-[\w-]+|[a-fA-F0-9]{20,})\b")
+VERBATIM = re.compile(r"https?://[^\s<>\"一-鿿]+|[\x60][^\x60\n]+[\x60]|\b(?:CVE-\d{4}-\d+(?:\.\d+[a-zA-Z]?)?|GHSA-[\w-]+|[a-fA-F0-9]{20,})\b")
 VERSION_NUM = re.compile(r"(?<!\d)\d+(?:\.(?:\d+|[xX*]))+(?!\d)")
+NUMBERS = re.compile(r"\d+(?:\.+(?:\d+|[xX*]))*")
 LATIN = re.compile(r"[A-Za-z]{2,}")
 BOUNDARY = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9(\[])")
 PACKAGE_RANGE = re.compile(
@@ -112,8 +113,11 @@ def sentence(text):
         # 仅含命令、文件名、商标等的片段有时没有可译内容。
         return text
     # 模型错写或遗漏版本时，将版本作为不可翻译的边界，重新翻译周围的文本。
-    if Counter(VERSION_NUM.findall(text)) != Counter(VERSION_NUM.findall(translated)):
-        return pieces(text, VERSION_NUM, lambda s: ENGINE.translate(s).strip() if LATIN.search(s) else s)
+    if not same_versions(text, translated):
+        def fragment(s):
+            output = ENGINE.translate(s).strip() if LATIN.search(s) else s
+            return output if output and not VERSION_NUM.search(output) else s
+        return pieces(text, NUMBERS, fragment)
     if "out-of-bounds" in text.lower():
         translated = re.sub(r"外向|越界限|边界外|界外|超出界限", "越界", translated)
     if "denial of service" in text.lower():
@@ -121,6 +125,12 @@ def sentence(text):
     if "use-after-free" in text.lower():
         translated = translated.replace("免费使用", "释放后使用").replace("使用后免费", "释放后使用")
     return re.sub(r"(?<=[一-鿿]),|,(?=[一-鿿])", "，", translated)
+
+
+def same_versions(source, chinese):
+    a = VERSION_NUM.findall(source)
+    b = VERSION_NUM.findall(chinese)
+    return a == b or Counter(a) == Counter(b)
 
 
 def pieces(text, pattern, translate):
@@ -174,9 +184,36 @@ def strings(row):
         yield from value if isinstance(value, list) else [value]
 
 
+def terminology(source, chinese):
+    """结合原文纠正常见的安全术语误译。缓存的译文也会应用同一套规则。"""
+    if not re.search("[一-鿿]", chinese) and not re.search(r"https?://", chinese):
+        chinese = re.sub(r"\bXSS\b", "跨站脚本（XSS）", chinese)
+        chinese = re.sub(r"\bCSRF\b", "跨站请求伪造（CSRF）", chinese)
+    en = source.lower().replace("-", " ")
+    if "use after free" in en:
+        chinese = re.sub(r"免费(漏洞|问题)后的使用", r"释放后使用\1", chinese)
+        chinese = re.sub(r"免费后(?:的|会)?使用|使用后免费|免费使用|免使用(?=漏洞|问题)", "释放后使用", chinese)
+    if "out of bound" in en:
+        chinese = re.sub(r"外向(?=堆|读取|写入|访问)|出界|边界外", "越界", chinese)
+    if "race condition" in en:
+        chinese = re.sub(r"比赛条件|比赛状态|竞赛条件", "竞态条件", chinese)
+    if "denial of service" in en:
+        chinese = chinese.replace("服务拒绝", "拒绝服务")
+    if "cross site" in en:
+        chinese = re.sub(r"(交叉路口|交叉站点|跨站点)(?=脚本|请求伪造)", "跨站", chinese)
+        chinese = chinese.replace("存储跨站脚本", "存储型跨站脚本")
+    if "sanitiz" in en or "sanitis" in en:
+        chinese = chinese.replace("消毒液", "过滤器").replace("消毒", "过滤")
+    if "output escaping" in en:
+        chinese = re.sub(r"输出(?:脱水|脱逃|输出的退出功能|功能(?=不足))", "输出转义", chinese)
+    if "low calorie" in en and "mime" in en:
+        chinese = chinese.replace("低热量", "轻量级")
+    return chinese
+
+
 def mapped(row, translations):
     def lookup(text):
-        return translations[digest(text)] if text.strip() else text
+        return terminology(text, translations[digest(text)]) if text.strip() else text
 
     return {name: [lookup(t) for t in value] if isinstance(value, list) else lookup(value)
             for name, value in fields(row).items()}
@@ -204,7 +241,7 @@ def prepare(max_parts):
                 if not text.strip():
                     continue
                 key = digest(text)
-                if key in previous:
+                if key in previous and same_versions(text, previous[key]):
                     used[key] = previous[key]
                 else:
                     tasks[key] = text

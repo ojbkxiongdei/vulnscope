@@ -1,4 +1,5 @@
 .cache/
+.venv/
 site/data/
 dist/
 __pycache__/
