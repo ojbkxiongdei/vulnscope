@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 
 if __package__:
@@ -21,6 +22,8 @@ else:
 # Mozilla 将此版本标为 en → zh-Hans Release。固定文件及摘要，不依赖浏览器内部发现接口。
 MODEL_URL = ("https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/"
              "models/en-zh/llmaat_finetune10M_qe8_f2_ByQcSxGXQRqGi-UTxYE43g/exported/")
+LEX_URL = ("https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/"
+           "translations-models-v2/900beaed-2dba-4a88-ad7c-852ec9e73f6a.zst")
 FILES = {
     "model.enzh.intgemm.alphas.bin": "4e5accc141373565ddc8fa1565bceaa8d0c3482a82cab8131c719ebcc6c2157c",
     "srcvocab.enzh.spm": "bd9b65504acc6d9726dd281f7defc2adb7c2c22d0688fe2f84697de25197c8c5",
@@ -55,9 +58,16 @@ def setup_model():
         dest = MODEL / name
         if dest.exists() and hashlib.sha256(dest.read_bytes()).hexdigest() == expected:
             continue
-        data = download(MODEL_URL + name + ".gz")
-        if data.startswith(b"\x1f\x8b"):
-            data = gzip.decompress(data)
+        if name.startswith("lex."):
+            # 使用 Firefox 正式发布的词典，训练存储桶里的导出版本存在差异。
+            packed = download(LEX_URL)
+            if hashlib.sha256(packed).hexdigest() != "c7e4b2ee202e6cf526d07f9c5a47b759ba32b0b42a5353d3db4ee1ff3bfb5217":
+                raise ValueError("词典压缩包校验失败")
+            data = subprocess.run(["zstd", "-dc"], input=packed, stdout=subprocess.PIPE, check=True).stdout
+        else:
+            data = download(MODEL_URL + name + ".gz")
+            if data.startswith(b"\x1f\x8b"):
+                data = gzip.decompress(data)
         if hashlib.sha256(data).hexdigest() != expected:
             raise ValueError(f"{name} 模型校验失败")
         dest.write_bytes(data)
