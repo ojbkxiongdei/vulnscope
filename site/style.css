@@ -1398,6 +1398,13 @@ dialog:has(.site-list) {
   nav .i {
     width: 16px;
   }
+  #related-sites {
+    flex: none;
+    font-weight: 600;
+  }
+  #related-sites .i {
+    display: none;
+  }
   .sync,
   .divide {
     display: flex;
