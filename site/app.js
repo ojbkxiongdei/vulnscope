@@ -24,6 +24,8 @@ const paths = {
   activity: 'M2 12h5l4-9 4 18 3-9h4',
   bookmark: 'M6 3h12a1 1 0 0 1 1 1v17l-7-4.5L5 21V4a1 1 0 0 1 1-1z',
   database: 'M20 6c0 4-16 4-16 0s16-4 16 0v12c0 4-16 4-16 0V6M4 12c0 4 16 4 16 0',
+  globe:
+    'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM2 12h20M12 2c-5.5 5.5-5.5 14.5 0 20 5.5-5.5 5.5-14.5 0-20Z',
   moon: 'M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z',
   sun: 'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',
   refresh: 'M20 7v5h-5M4 17v-5h5M20 11a8 8 0 0 0-14-4M4 13a8 8 0 0 0 14 4',
@@ -68,12 +70,52 @@ function save(key, value) {
     return false;
   }
 }
+let ui = read('language', 'zh-CN') === 'en' ? languages.en : languages['zh-CN'];
+function message(el, key) {
+  el.dataset.i18n = key;
+  el.textContent = ui[key];
+}
+function pageTitle() {
+  const title = savedPage ? ui.saved : ui.heading;
+  $('#page-title').textContent = title;
+  document.title = 'VulnScope · ' + title;
+}
+function localize() {
+  document.documentElement.lang = ui.lang;
+  $('meta[name=description]').content = ui.description;
+  $('#query').placeholder = ui.placeholder;
+  $$('[data-i18n]').forEach((el) => (el.textContent = ui[el.dataset.i18n]));
+  $$('[data-label]').forEach((el) => el.setAttribute('aria-label', ui[el.dataset.label]));
+  $$('[data-title]').forEach((el) => (el.title = ui[el.dataset.title]));
+  $$('.language').forEach((btn) => {
+    btn.lang = ui.lang === 'en' ? 'zh-CN' : 'en';
+    btn.querySelector('span').textContent = btn.lang === 'en' ? 'English' : '中文';
+    btn.ariaLabel = btn.title = ui.switchTo;
+  });
+  pageTitle();
+  theme(document.documentElement.dataset.theme === 'dark');
+  controls();
+  if (info) {
+    showTimestamp();
+    if (chart.length) renderSummary();
+    if (!$('.paginator').hidden) render();
+  }
+  if (modal.open) redrawDialog();
+}
+function switchLanguage() {
+  ui = ui === languages.en ? languages['zh-CN'] : languages.en;
+  save('language', ui.lang);
+  $('#toast').hidden = true;
+  localize();
+}
+$$('.language').forEach((button) => button.addEventListener('click', switchLanguage));
+
 function theme(dark) {
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   $('#theme').innerHTML = icon(dark ? 'sun' : 'moon');
-  $('#theme').ariaLabel = $('#theme').title = dark ? '切换到浅色模式' : '切换到深色模式';
+  $('#theme').ariaLabel = $('#theme').title = dark ? ui.light : ui.dark;
 }
-theme(read('dark', false));
+document.documentElement.dataset.theme = read('dark', false) ? 'dark' : 'light';
 $('#theme').onclick = () => {
   const dark = document.documentElement.dataset.theme !== 'dark';
   theme(dark);
@@ -145,124 +187,16 @@ async function historyRows() {
 }
 
 // 索引依次为编号、披露时间、产品、厂商、CWE、分数、修复类别、KEV 标志、原始标题。
-const labels = ['严重', '高危', '中危', '低危', '未评级'];
 const colors = ['critical', 'high', 'medium', 'low', 'unknown'];
-const fixes = ['待确认', '已有补丁', '修复建议', '缓解措施', '厂商公告'];
 const level = (score) =>
   score == null || score === 0 ? 4 : score >= 9 ? 0 : score >= 7 ? 1 : score >= 4 ? 2 : 3;
-const cweNames = {
-  20: '输入验证不当',
-  22: '路径遍历',
-  23: '相对路径遍历',
-  36: '绝对路径遍历',
-  59: '链接解析不当',
-  73: '外部控制文件路径',
-  77: '命令注入',
-  78: '操作系统命令注入',
-  79: '跨站脚本 (XSS)',
-  80: '跨站脚本 (XSS)',
-  88: '参数注入',
-  89: 'SQL 注入',
-  90: 'LDAP 注入',
-  91: 'XML 注入',
-  93: '换行符注入',
-  94: '代码注入',
-  95: '动态代码注入',
-  98: '文件包含',
-  113: 'HTTP 响应拆分',
-  116: '输出编码不当',
-  119: '内存边界操作不当',
-  120: '缓冲区溢出',
-  121: '栈缓冲区溢出',
-  122: '堆缓冲区溢出',
-  125: '越界读取',
-  129: '数组索引验证不当',
-  134: '格式字符串',
-  184: '黑名单不完整',
-  190: '整数溢出',
-  191: '整数下溢',
-  200: '信息泄露',
-  201: '敏感信息外泄',
-  203: '可观察差异导致信息泄露',
-  204: '响应差异导致信息泄露',
-  209: '错误信息泄露',
-  212: '敏感信息清理不当',
-  248: '未捕获异常',
-  250: '过高权限执行',
-  266: '权限分配不当',
-  269: '权限管理不当',
-  276: '默认权限配置不当',
-  284: '访问控制不当',
-  285: '授权不当',
-  287: '身份验证不当',
-  288: '身份验证绕过',
-  290: '身份伪造',
-  295: '证书验证不当',
-  306: '关键功能缺少身份验证',
-  307: '认证尝试次数限制不当',
-  311: '敏感数据未加密',
-  312: '明文存储敏感数据',
-  319: '明文传输敏感数据',
-  321: '硬编码密钥',
-  330: '随机性不足',
-  340: '标识符可预测',
-  345: '数据真实性验证不足',
-  346: '来源验证错误',
-  347: '签名验证不当',
-  352: '跨站请求伪造 (CSRF)',
-  362: '竞态条件',
-  367: '检查与使用时间不一致',
-  369: '除零错误',
-  379: '临时文件权限不当',
-  400: '资源消耗失控',
-  401: '内存泄漏',
-  407: '算法复杂度异常',
-  409: '数据放大',
-  415: '重复释放内存',
-  416: '释放后使用',
-  426: '搜索路径不可信',
-  427: '搜索路径控制不当',
-  434: '危险文件上传',
-  436: '解析不一致',
-  444: 'HTTP 请求走私',
-  476: '空指针解引用',
-  502: '不安全反序列化',
-  522: '凭据保护不足',
-  532: '日志记录敏感信息',
-  601: '开放重定向',
-  611: 'XML 外部实体注入',
-  613: '会话过期机制不当',
-  624: '可执行正则表达式错误',
-  639: '用户可控标识导致越权',
-  640: '密码找回机制不当',
-  674: '递归深度失控',
-  680: '整数溢出导致缓冲区溢出',
-  693: '保护机制失效',
-  732: '权限配置不当',
-  770: '资源分配无限制',
-  772: '资源未释放',
-  787: '越界写入',
-  789: '内存分配失控',
-  798: '硬编码凭据',
-  807: '不可信输入用于安全决策',
-  829: '引入不可信功能',
-  835: '无限循环',
-  862: '缺少授权检查',
-  863: '授权验证不当',
-  908: '使用未初始化资源',
-  915: '对象属性修改不当',
-  918: '服务端请求伪造 (SSRF)',
-  943: '数据查询注入',
-  1188: '默认配置不安全',
-  1284: '数量验证不当',
-  1321: '原型污染',
-  1333: '正则表达式拒绝服务',
-  1336: '模板注入',
-  1392: '默认凭据',
-};
-function title(row) {
+function title(row, text = ui) {
   const product = row[2] || row[3];
-  const type = cweNames[row[4].slice(4)];
+  const type = text.cwe[row[4].slice(4)];
+  if (text.lang === 'en') {
+    if (product && type) return product + ' – ' + type;
+    return row[8] || (product || row[0]) + ' – ' + (type || 'Security Vulnerability');
+  }
   if (product && type) return product + ' ' + type + '漏洞';
   return row[8] || (product || row[0]) + ' ' + (type || '安全') + '漏洞';
 }
@@ -272,7 +206,7 @@ function badge(score) {
     '<span class="badge l' +
     i +
     '">' +
-    labels[i] +
+    ui.labels[i] +
     (score != null ? '<b>' + score.toFixed(1) + '</b>' : '') +
     '</span>'
   );
@@ -283,13 +217,13 @@ function remedy(code) {
     code +
     '">' +
     icon(['clock', 'done', 'done', 'shield', 'file'][code]) +
-    fixes[code] +
+    ui.fixes[code] +
     '</span>'
   );
 }
 function bookmark(id) {
   const marked = favorites.has(id);
-  const label = (marked ? '取消收藏 ' : '收藏 ') + id;
+  const label = (marked ? ui.unbookmark : ui.bookmark) + ' ' + id;
   return (
     '<button class="mark icon-btn" data-save="' +
     id +
@@ -307,31 +241,6 @@ function bookmark(id) {
 
 const defaults = { period: 7, severity: -1, remedy: -1, order: 'recent', kev: false, page: 1 };
 const state = { ...defaults };
-const choices = {
-  period: [
-    'calendar',
-    '披露时间范围',
-    [
-      [7, '近 7 天'],
-      [14, '近 14 天'],
-      [30, '近 30 天'],
-      [0, '全部时间'],
-    ],
-  ],
-  severity: ['shield', '风险等级', [[-1, '风险等级'], ...labels.map((v, i) => [i, v])]],
-  remedy: ['wrench', '修复状态', [[-1, '修复状态'], ...fixes.map((v, i) => [i, v])]],
-  order: [
-    'order',
-    '排序方式',
-    [
-      ['recent', '综合排序'],
-      ['date', '最新披露'],
-      ['early', '最早披露'],
-      ['score', '风险从高到低'],
-      ['lowest', '风险从低到高'],
-    ],
-  ],
-};
 function collapse() {
   $$('.menu').forEach((el) => {
     el.hidden = true;
@@ -339,18 +248,42 @@ function collapse() {
   });
 }
 function controls() {
+  const choices = {
+    period: [
+      'calendar',
+      ui.period,
+      [
+        [7, ui.days(7)],
+        [14, ui.days(14)],
+        [30, ui.days(30)],
+        [0, ui.allTime],
+      ],
+    ],
+    severity: ['shield', ui.severity, [[-1, ui.allLevels], ...ui.labels.map((v, i) => [i, v])]],
+    remedy: ['wrench', ui.remedy, [[-1, ui.allFixes], ...ui.fixes.map((v, i) => [i, v])]],
+    order: [
+      'order',
+      ui.sort,
+      [
+        ['recent', ui.recent],
+        ['date', ui.newest],
+        ['early', ui.oldest],
+        ['score', ui.highest],
+        ['lowest', ui.lowest],
+      ],
+    ],
+  };
   for (const [key, [glyph, label, opts]] of Object.entries(choices)) {
-    const chosen = opts.find(([v]) => v === state[key])[1];
+    const chosen = state[key] === -1 ? label : opts.find(([v]) => v === state[key])[1];
     const active = ['severity', 'remedy'].includes(key) && state[key] !== -1;
-    const hint =
-      key === 'order' && state.order === 'recent' ? '按披露日期倒序，同一天优先显示已有评分的漏洞' : label;
+    const hint = key === 'order' && state.order === 'recent' ? ui.sortHint : label;
     const div = $('#' + key);
     div.innerHTML =
       '<button class="control' +
       (active ? ' selected' : '') +
       '" aria-label="' +
       label +
-      '，' +
+      (ui.lang === 'en' ? ', ' : '，') +
       chosen +
       '" title="' +
       hint +
@@ -367,7 +300,7 @@ function controls() {
             '" data-option="' +
             i +
             '">' +
-            (v === -1 ? '全部' + label : name) +
+            name +
             (state[key] === v ? icon('check') : '') +
             '</button>',
         )
@@ -451,6 +384,7 @@ $$('[data-sort]').forEach(
 );
 
 let chart = [];
+let counts = [];
 $$('.chart-switch button').forEach(
   (button) =>
     (button.onclick = () => {
@@ -463,7 +397,7 @@ $$('.chart-switch button').forEach(
 );
 function summary() {
   const end = day(info.generated);
-  const counts = labels.map(() => 0);
+  counts = ui.labels.map(() => 0);
   const daily = !savedPage && state.period > 0;
   let start = daily ? end - state.period + 1 : new Date(info.generated + 28800000).getUTCFullYear();
   if (!daily) for (const row of scope) start = Math.min(start, new Date(row[1] + 28800000).getUTCFullYear());
@@ -482,6 +416,9 @@ function summary() {
       if (risk < 2) bin[2]++;
     }
   }
+  renderSummary();
+}
+function renderSummary() {
   $('#total').textContent = fmt(scope.length);
   const sum = scope.length || 1;
   let offset = 0;
@@ -511,12 +448,12 @@ function summary() {
         i +
         '" aria-pressed="' +
         (state.severity === i) +
-        '" title="筛选' +
-        labels[i] +
-        '漏洞"><b style="background:var(--' +
+        '" title="' +
+        ui.filter(ui.labels[i]) +
+        '"><b style="background:var(--' +
         colors[i] +
         ')"></b><span>' +
-        labels[i] +
+        ui.labels[i] +
         '</span><strong>' +
         fmt(n) +
         '</strong><em>' +
@@ -632,9 +569,13 @@ function plot() {
           width +
           'px" aria-label="' +
           label +
-          ' 全部漏洞 ' +
+          ' ' +
+          ui.all +
+          ' ' +
           all +
-          ' 高危及以上 ' +
+          ' ' +
+          ui.high +
+          ' ' +
           high +
           '"><span style="left:' +
           (x(i) - pos) +
@@ -642,9 +583,13 @@ function plot() {
           Math.min(w - pos - 159, Math.max(-pos, x(i) - pos - 70)) +
           'px">' +
           label +
-          '<br>全部漏洞　' +
+          '<br>' +
+          ui.all +
+          '　' +
           fmt(all) +
-          '<br>高危及以上　' +
+          '<br>' +
+          ui.high +
+          '　' +
           fmt(high) +
           '</b></button>'
         );
@@ -654,7 +599,10 @@ function plot() {
 new ResizeObserver(plot).observe($('#plot'));
 
 function searchText(row) {
-  return [row[0], row[2], row[3], row[4], row[8], title(row)].join(' ').toLowerCase();
+  // 检索范围与界面语言无关，切换语言时无需重新过滤历史索引。
+  return [row[0], row[2], row[3], row[4], row[8], title(row, languages['zh-CN']), title(row, languages.en)]
+    .join(' ')
+    .toLowerCase();
 }
 function toIndex(data) {
   const tags = Object.values(data.refs);
@@ -705,7 +653,7 @@ async function refresh() {
     else if (!state.period) {
       if (!archive) {
         notice.hidden = false;
-        notice.textContent = '正在读取完整历史索引…';
+        message(notice, 'loadingHistory');
         $('#rows').innerHTML = '';
         $('.paginator').hidden = true;
       }
@@ -730,26 +678,33 @@ async function refresh() {
       outOfRange = !!row;
     }
     const words = query.split(/\s+/);
+    const matches = (row) => {
+      if (!query) return true;
+      if (exact) return row[0] === code;
+      const text = searchText(row);
+      return words.every((term) => text.includes(term));
+    };
     results = list
       .filter(
         (row) =>
           (state.severity === -1 || level(row[5]) === state.severity) &&
           (state.remedy === -1 || row[6] === state.remedy) &&
           (!state.kev || row[7]) &&
-          (!query || (exact ? row[0] === code : words.every((term) => searchText(row).includes(term)))),
+          matches(row),
       )
       .sort(compare[state.order]);
     notice.hidden = !outOfRange;
-    if (outOfRange) notice.textContent = '已匹配当前时间范围之外的历史编号，图表仍显示所选时段。';
+    if (outOfRange) message(notice, 'outsidePeriod');
     render();
   } catch (e) {
     if (rev !== revision) return;
     notice.hidden = false;
-    notice.textContent = '历史索引读取失败，请重试或切换到近 30 天。';
+    message(notice, 'historyError');
     console.error(e);
   }
 }
 const pageSize = 20;
+let exporting = false;
 function render() {
   const count = results.length,
     pages = Math.max(1, Math.ceil(count / pageSize));
@@ -770,7 +725,11 @@ function render() {
         id +
         '</a><button class="copy icon-btn" data-copy="' +
         id +
-        '" title="复制编号" aria-label="复制 ' +
+        '" title="' +
+        ui.copyId +
+        '" aria-label="' +
+        ui.copy +
+        ' ' +
         id +
         '">' +
         icon('copy') +
@@ -780,7 +739,7 @@ function render() {
         '">' +
         esc(name) +
         '</a>' +
-        (kev ? '<span class="hot" title="已被利用">' + icon('flame') + '</span>' : '') +
+        (kev ? '<span class="hot" title="' + ui.exploited + '">' + icon('flame') + '</span>' : '') +
         '</div><span class="subline" title="' +
         esc(sub) +
         '">' +
@@ -801,15 +760,16 @@ function render() {
     })
     .join('');
   $('#empty').hidden = !!count;
-  $('#empty').textContent =
+  const empty =
     savedPage && !favorites.size
-      ? '暂无收藏。点击漏洞右侧的书签即可收藏。'
-      : '没有匹配的漏洞，请调整关键词或筛选条件。' +
-        (!savedPage && state.period ? '旧记录可选择「全部时间」查询。' : '');
-  $('#export').disabled = !count;
+      ? 'noBookmarks'
+      : !savedPage && state.period
+        ? 'noRecentMatches'
+        : 'noMatches';
+  message($('#empty'), empty);
+  $('#export').disabled = exporting || !count;
   $('.paginator').hidden = !count;
-  $('#result').textContent =
-    '共 ' + fmt(count) + ' 条，显示 ' + fmt(start + 1) + '–' + fmt(Math.min(start + pageSize, count)) + ' 条';
+  $('#result').textContent = ui.results(fmt(count), fmt(start + 1), fmt(Math.min(start + pageSize, count)));
   const pageButton = (n, inner, label) =>
     '<button data-page="' +
     n +
@@ -821,16 +781,16 @@ function render() {
     '>' +
     inner +
     '</button>';
-  let buttons = pageButton(page - 1, icon('prev'), '上一页'),
+  let buttons = pageButton(page - 1, icon('prev'), ui.prev),
     prev = 0;
   const first = Math.max(1, Math.min(page - 1, pages - 2));
   for (const n of new Set([1, first, first + 1, first + 2, pages])) {
     if (n > pages) continue;
     if (prev + 1 < n) buttons += '<span>…</span>';
-    buttons += pageButton(n, fmt(n), '第 ' + n + ' 页');
+    buttons += pageButton(n, fmt(n), ui.page(n));
     prev = n;
   }
-  $('#pages').innerHTML = buttons + pageButton(page + 1, icon('next'), '下一页');
+  $('#pages').innerHTML = buttons + pageButton(page + 1, icon('next'), ui.next);
 }
 $('#pages').onclick = (e) => {
   const btn = e.target.closest('button');
@@ -857,7 +817,7 @@ function notify(msg) {
 async function copy(value) {
   try {
     await navigator.clipboard.writeText(value);
-    notify('已复制');
+    notify(ui.copied);
   } catch {
     const input = document.createElement('textarea');
     ($('#dialog').open ? $('#dialog') : document.body).append(input);
@@ -865,8 +825,8 @@ async function copy(value) {
     input.select();
     const copied = document.execCommand('copy');
     input.remove();
-    if (copied) notify('已复制');
-    else prompt('请复制以下内容', value);
+    if (copied) notify(ui.copied);
+    else prompt(ui.copyPrompt, value);
   }
 }
 let opened;
@@ -884,14 +844,35 @@ document.addEventListener('click', (e) => {
     el.outerHTML = bookmark(id);
   });
   if (savedPage) refresh();
-  notify(!ok ? '浏览器存储受限，收藏仅在本次浏览中有效' : exists ? '已取消收藏' : '已加入我的收藏');
+  notify(!ok ? ui.storageError : exists ? ui.removed : ui.added);
 });
 
 const modal = $('#dialog');
-function panel(name, html) {
+let redrawDialog;
+function panel(name, html, redraw) {
+  redrawDialog = redraw;
   $('#modal-heading').textContent = name;
   $('#body').innerHTML = html;
-  if (!modal.open) modal.showModal();
+  if (!modal.open) {
+    // 切换语言会重绘表格，关闭弹窗时将焦点还给同一条记录的链接。
+    const link = document.activeElement.closest('#rows a');
+    if (link) {
+      const column = link.closest('.name') ? '.name' : '.cve';
+      modal.addEventListener(
+        'close',
+        () => {
+          if (
+            !link.isConnected &&
+            (document.activeElement === document.body || modal.contains(document.activeElement))
+          ) {
+            $(column + ' a[href="' + link.hash + '"]')?.focus({ preventScroll: true });
+          }
+        },
+        { once: true },
+      );
+    }
+    modal.showModal();
+  }
   modal.scrollTop = 0;
 }
 function close() {
@@ -923,18 +904,28 @@ function external(url, text) {
     '</a>'
   );
 }
-const original = (value) => '<div class="original" dir="auto">' + esc(value) + '</div>';
-function bilingual(source, zh, issuer, url) {
-  const attribution = '<span class="source-text">' + esc(issuer) + '</span>' + external(url, '查看来源');
-  if (!zh || zh === source) {
-    return '<div class="source-line">' + attribution + '</div>' + original(source);
+const original = (value, lang) =>
+  '<div class="original" lang="' + esc(lang) + '" dir="auto">' + esc(value) + '</div>';
+function bilingual(source, zh, issuer, url, lang = 'en') {
+  const attribution = '<span class="source-text">' + esc(issuer) + '</span>' + external(url, ui.viewSource);
+  if (ui.lang === 'en' || !zh || zh === source) {
+    return '<div class="source-line">' + attribution + '</div>' + original(source, lang);
   }
   return (
-    '<section class="bilingual"><div class="source-line"><span class="mt">中文机译</span>' +
+    '<section class="bilingual"><div class="source-line"><span class="mt">' +
+    ui.translated +
+    '</span>' +
     attribution +
-    '</div><div class="translation" lang="zh-Hans">' + esc(zh) + '</div>' +
-    '<details' + (source.length < 700 ? ' open' : '') + '><summary>英文原文</summary>' +
-    '<div class="original" lang="en" dir="auto">' + esc(source) + '</div></details></section>'
+    '</div><div class="translation" lang="zh-Hans">' +
+    esc(zh) +
+    '</div>' +
+    '<details' +
+    (source.length < 700 ? ' open' : '') +
+    '><summary>' +
+    (/^en\b/i.test(lang) ? '英文原文' : '原文') +
+    '</summary>' +
+    original(source, lang) +
+    '</details></section>'
   );
 }
 function displayDetail(d) {
@@ -943,45 +934,22 @@ function displayDetail(d) {
   const zh = d.zh || {};
   const cveUrl = 'https://www.cve.org/CVERecord?id=' + d.id;
   const kevUrl = 'https://www.cisa.gov/known-exploited-vulnerabilities-catalog?search_api_fulltext=' + d.id;
-  const parallel = (raw, translated) => bilingual(raw, translated, d.issuer, cveUrl);
-  const refs = {
-    patch: '补丁',
-    'nvd-patch': 'NVD 补丁',
-    'vendor-advisory': '厂商公告',
-    'release-notes': '版本说明',
-    mitigation: '缓解措施',
-    reference: '相关资料',
-  };
+  const parallel = (raw, translated, lang) => bilingual(raw, translated, d.issuer, cveUrl, lang);
   const refList = Object.entries(d.refs);
   const links = (patches) =>
     refList
       .filter(([, tag]) => (tag !== 'reference') === patches)
-      .map(([url, tag]) => external(url, refs[tag] + ' · ' + url.replace(/^https?:\/\//i, '')))
+      .map(([url, tag]) => external(url, ui.refs[tag] + ' · ' + url.replace(/^https?:\/\//i, '')))
       .join('');
-  const product = esc(d.product || d.vendor || '相关产品');
-  const temporary = {
-    'CWE-287': '限制账户管理和找回入口的访问范围，启用多因素认证并检查异常登录和账户变更记录。',
-    'CWE-79': '检查受影响页面的输出编码，必要时临时关闭相关输入功能，并用内容安全策略限制脚本来源。',
-    'CWE-89': '检查相关查询是否使用参数绑定，并限制应用所用数据库账户的权限。',
-    'CWE-22': '限制相关文件接口的访问范围，将可读取目录和服务进程权限缩至必要范围。',
-    'CWE-918': '限制服务的出站访问，只允许业务必需的目标地址。',
-    'CWE-862': '暂时限制受影响功能的访问对象，并检查敏感操作的权限与审计记录。',
-    'CWE-863': '核对服务端角色与资源授权规则，必要时停用受影响的功能。',
-  };
-  const methods = [
-    '公告未明确标注补丁或解决方案。请核对受影响版本，限制对相关功能的访问，并跟进厂商安全更新。',
-    '请先核对受影响的版本和分支，在测试环境验证下方补丁或包含该补丁的正式版本，更新后复核版本号。',
-    '请对照公告原文核实修复要求，完成更新后验证受影响功能。',
-    '优先执行公告中的缓解措施，持续关注厂商是否发布正式修复。',
-    '请在下方厂商公告或版本说明中核对修复版本，再安排更新。',
-  ];
+  const product = esc(d.product || d.vendor || ui.product);
+  const name = title(row);
   const targets = d.targets
     .map(
       ([maker, name, versions]) =>
         '<li><strong>' +
-        esc([maker, name].filter(Boolean).join(' · ') || '未标明产品') +
+        esc([maker, name].filter(Boolean).join(' · ') || ui.unspecified) +
         '</strong>　' +
-        esc(versions.join('、') || '版本范围见原始记录') +
+        esc(versions.join(ui.lang === 'en' ? ', ' : '、') || ui.checkVersions) +
         '</li>',
     )
     .join('');
@@ -990,49 +958,66 @@ function displayDetail(d) {
     '<div class="detail-id">' +
       badge(row[5]) +
       remedy(code) +
-      (d.kev ? '<span class="badge l0">已被利用</span>' : '') +
+      (d.kev ? '<span class="badge l0">' + ui.exploited + '</span>' : '') +
       bookmark(d.id) +
       '</div>' +
       '<h2>' +
-      esc(title(row)) +
-      '</h2><p>' +
-      esc(d.title) +
-      '</p>' +
-      '<small class="metadata"><span>披露 ' +
+      esc(name) +
+      '</h2>' +
+      (d.title && d.title !== name ? '<p>' + esc(d.title) + '</p>' : '') +
+      '<small class="metadata"><span>' +
+      ui.disclosed +
+      ' ' +
       dateTime(d.published) +
-      '</span><span>更新 ' +
+      '</span><span>' +
+      ui.updated +
+      ' ' +
       dateTime(d.updated) +
       '</span><span>' +
       esc(d.cwe) +
       '</span>' +
       (d.rating ? '<span>CVSS ' + esc(d.rating[1]) + ' · ' + esc(d.rating[2]) + '</span>' : '') +
       '</small>' +
-      '<h3>漏洞描述</h3>' +
-      parallel(d.description || '该记录未提供描述。', zh.description) +
-      '<h3>受影响产品与版本</h3>' +
-      (targets ? '<ul>' + targets + '</ul>' : '<p>未提供结构化版本，请核对公告原文。</p>') +
-      '<h3>修复与缓解</h3>' +
+      '<h3>' +
+      ui.details +
+      '</h3>' +
+      parallel(d.description || ui.noDescription, zh.description, d.description ? d.lang : ui.lang) +
+      '<h3>' +
+      ui.targets +
+      '</h3>' +
+      (targets ? '<ul>' + targets + '</ul>' : '<p>' + ui.noTargets + '</p>') +
+      '<h3>' +
+      ui.remediation +
+      '</h3>' +
       d.solutions.map((v, i) => parallel(v, zh.solutions?.[i])).join('') +
-      (d.excerpt
-        ? '<small>以下内容摘自漏洞描述，请结合上下文核对。</small>' + parallel(d.excerpt, zh.excerpt)
-        : '') +
-      (d.workarounds.length ? '<h3>临时措施</h3>' : '') +
+      (d.excerpt ? '<small>' + ui.excerpt + '</small>' + parallel(d.excerpt, zh.excerpt, d.lang) : '') +
+      (d.workarounds.length ? '<h3>' + ui.workarounds + '</h3>' : '') +
       d.workarounds.map((v, i) => parallel(v, zh.workarounds?.[i])).join('') +
       (d.kev
-        ? '<h3>CISA 处置要求</h3><small>列入 KEV 目录于 ' + esc(d.kev[0]) + '</small>' +
+        ? '<h3>' +
+          ui.required +
+          '</h3><small>' +
+          ui.listed +
+          ' ' +
+          esc(d.kev[0]) +
+          '</small>' +
           bilingual(d.kev[1], zh.kev, 'CISA KEV', kevUrl)
         : '') +
-      '<p class="note">本站建议 · ' +
+      '<p class="note">' +
+      ui.advice +
+      ' · ' +
       product +
       '<br>' +
-      methods[code] +
-      (code === 0 && temporary[d.cwe] ? '<br>临时防护可考虑以下措施。' + temporary[d.cwe] : '') +
+      ui.methods[code] +
+      (code === 0 && ui.temporary[d.cwe] ? '<br>' + ui.precaution + ui.temporary[d.cwe] : '') +
       '</p>' +
       '<div class="refs">' +
       links(true) +
-      '</div><h3>原文与参考链接</h3>' +
+      '</div><h3>' +
+      ui.references +
+      '</h3>' +
       '<div class="refs">' +
-      external(cveUrl, 'CVE 官方记录') +
+      external(cveUrl, ui.official) +
       external(
         'https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/' +
           d.id.split('-')[1] +
@@ -1041,26 +1026,35 @@ function displayDetail(d) {
           'xxx/' +
           d.id +
           '.json',
-        '查看原始 JSON',
+        ui.json,
       ) +
-      external('https://nvd.nist.gov/vuln/detail/' + d.id, 'NVD 记录') +
-      (d.kev ? external(kevUrl, 'CISA KEV 目录') : '') +
+      external('https://nvd.nist.gov/vuln/detail/' + d.id, ui.nvd) +
+      (d.kev ? external(kevUrl, ui.kev) : '') +
       links(false) +
       '</div>' +
       '<div class="detail-actions"><button class="control" data-copy="' +
       d.id +
       '">' +
       icon('copy') +
-      '复制编号</button>' +
+      ui.copyId +
+      '</button>' +
       '<button class="control" data-copy="' +
       esc(location.href) +
       '">' +
       icon('external') +
-      '复制详情链接</button></div>',
+      ui.copyLink +
+      '</button></div>',
+    () => displayDetail(d),
   );
 }
+function detailStatus(id, failed) {
+  const html = failed
+    ? '<p>' + ui.unavailable + '</p>' + external('https://www.cve.org/CVERecord?id=' + id, ui.checkCve)
+    : ui.loadingDetail;
+  panel(id, html, () => detailStatus(id, failed));
+}
 async function openDetail(id) {
-  panel(id, '正在读取原始记录…');
+  detailStatus(id, false);
   try {
     const d = await details(id);
     if (location.hash !== '#' + id) return;
@@ -1068,52 +1062,68 @@ async function openDetail(id) {
     opened = d;
     displayDetail(d);
   } catch {
-    if (location.hash === '#' + id)
-      panel(
-        id,
-        '<p>本地记录不可用，可能已被撤回或尚未同步。</p>' +
-          external('https://www.cve.org/CVERecord?id=' + id, '核对 CVE 官方记录'),
-      );
+    if (location.hash === '#' + id) detailStatus(id, true);
   }
 }
-$('#score-help').onclick = () =>
+function showScores() {
   panel(
-    '风险评级说明',
-    '<p>采用 CVE 中的 CVSS 基础分，依次优先使用 4.0、3.1、3.0。同版本优先采用披露机构的评分，缺失时尝试由 NVD 近期数据补充。</p><br>' +
-      ['9.0–10.0', '7.0–8.9', '4.0–6.9', '0.1–3.9', '无有效评分或 0.0']
-        .map((v, i) => '<p><span class="badge l' + i + '">' + labels[i] + '</span>' + v + '</p>')
+    ui.scores,
+    '<p>' +
+      ui.scoreInfo +
+      '</p><br>' +
+      ['9.0–10.0', '7.0–8.9', '4.0–6.9', '0.1–3.9', ui.unrated]
+        .map((v, i) => '<p><span class="badge l' + i + '">' + ui.labels[i] + '</span>' + v + '</p>')
         .join('') +
-      '<p class="note">图表按所选时间范围统计。点击图例可筛选列表。综合排序按披露日期倒序排列，同一天优先显示已有评分的记录。</p>',
+      '<p class="note">' +
+      ui.scoreNote +
+      '</p>',
+    showScores,
   );
-$('#sources').onclick = () => {
+}
+function showSources() {
   if (!info) return;
   panel(
-    '数据来源',
-    '<p>本站按 CVE 编号汇总已公开的漏洞，每小时计划同步一次。各机构发布和评分可能有延迟，未公开或未分配 CVE 的问题不在收录范围内。</p>' +
-      '<h3>CVE Program</h3><p>共 ' +
-      fmt(info.total) +
-      ' 条公开记录。使用每日全量包、小时增量与变更日志，移除已撤回项。中文标题由产品与 CWE 类型整理，详情保留原始描述及修复字段。</p>' +
-      '<small>版本 ' +
+    ui.sources,
+    '<p>' +
+      ui.sourceInfo +
+      '</p>' +
+      '<h3>CVE Program</h3><p>' +
+      ui.program(fmt(info.total)) +
+      '</p>' +
+      '<small>' +
+      ui.release +
+      ' ' +
       esc(info.release) +
-      ' · 变更日志 ' +
+      ' · ' +
+      ui.changes +
+      ' ' +
       dateTime(Date.parse(info.logTime)) +
       '</small>' +
-      external('https://github.com/CVEProject/cvelistV5', 'CVE List 官方数据仓库') +
-      '<h3>中文机译</h3><p>每次同步时使用 Firefox Translations 的简体中文模型离线翻译漏洞描述、修复建议和缓解措施。点击“英文原文”可展开对照。版本号、适用条件和操作步骤请以来源公告为准。</p>' +
-      external('https://mozilla.github.io/translations/firefox-models/', 'Mozilla 翻译模型') +
-      '<h3>NIST NVD</h3><p>使用近期发布与变更记录补充评分和补丁链接，本次比对 ' +
-      fmt(info.nvdCount) +
-      ' 个编号。</p>' +
-      external('https://nvd.nist.gov/vuln/data-feeds', 'NVD 数据源') +
-      '<h3>CISA KEV</h3><p>用于标注已知被利用漏洞和处置要求。目录版本 ' +
-      esc(info.kevVersion) +
-      '，共 ' +
-      fmt(info.kevCount) +
-      ' 项。</p>' +
-      external('https://www.cisa.gov/known-exploited-vulnerabilities-catalog', 'CISA 已知被利用漏洞目录') +
-      '<p class="note">修复状态依据来源字段和链接标签整理。“已有补丁”仅表示来源标注了补丁链接。请以厂商公告和适用版本为准。收藏保存在当前浏览器。<br><a href="NOTICE.txt" target="_blank" rel="noopener">查看许可与声明</a></p>',
+      external('https://github.com/CVEProject/cvelistV5', ui.repository) +
+      '<h3>' +
+      ui.translated +
+      '</h3><p>' +
+      ui.translationInfo +
+      '</p>' +
+      external('https://mozilla.github.io/translations/firefox-models/', ui.model) +
+      '<h3>NIST NVD</h3><p>' +
+      ui.nvdInfo(fmt(info.nvdCount)) +
+      '</p>' +
+      external('https://nvd.nist.gov/vuln/data-feeds', ui.feeds) +
+      '<h3>CISA KEV</h3><p>' +
+      ui.kevInfo(esc(info.kevVersion), fmt(info.kevCount)) +
+      '</p>' +
+      external('https://www.cisa.gov/known-exploited-vulnerabilities-catalog', ui.catalog) +
+      '<p class="note">' +
+      ui.sourceNote +
+      '<br><a href="NOTICE.txt" target="_blank" rel="noopener">' +
+      ui.notices +
+      '</a></p>',
+    showSources,
   );
-};
+}
+$('#score-help').onclick = showScores;
+$('#sources').onclick = showSources;
 $('.skip').onclick = (event) => {
   event.preventDefault();
   $('#query').focus();
@@ -1135,7 +1145,7 @@ function navigate() {
     else $(selector).removeAttribute('aria-current');
   }
   $('.summary').hidden = savedPage;
-  $('#page-title').textContent = savedPage ? '我的收藏' : '漏洞情报';
+  pageTitle();
   $('#query').value = '';
   Object.assign(state, defaults);
   controls();
@@ -1149,11 +1159,11 @@ function csvCell(value) {
 }
 $('#export').onclick = async () => {
   const rows = results;
+  const text = ui;
   const btn = $('#export');
+  exporting = true;
   btn.disabled = true;
-  const parts = [
-    '\uFEFF漏洞编号,漏洞名称,原始标题,产品,厂商,CWE,风险等级,CVSS,修复状态,已知被利用,披露时间(北京时间),官方原文\r\n',
-  ];
+  const parts = ['\uFEFF' + text.csv + '\r\n'];
   for (let index = 0; index < rows.length; index += 5000) {
     parts.push(
       rows
@@ -1162,15 +1172,15 @@ $('#export').onclick = async () => {
           (r) =>
             [
               r[0],
-              title(r),
+              title(r, text),
               r[8],
               r[2],
               r[3],
               r[4],
-              labels[level(r[5])],
+              text.labels[level(r[5])],
               r[5],
-              fixes[r[6]],
-              r[7] ? '是' : '否',
+              text.fixes[r[6]],
+              r[7] ? text.yes : text.no,
               dateTime(r[1]),
               'https://www.cve.org/CVERecord?id=' + r[0],
             ]
@@ -1186,16 +1196,21 @@ $('#export').onclick = async () => {
   a.download = 'VulnScope-' + china(info.generated).slice(0, 10) + '.csv';
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  exporting = false;
   btn.disabled = !results.length;
-  notify('已导出 ' + fmt(rows.length) + ' 条记录');
+  notify(ui.exported(fmt(rows.length)));
 };
+function showTimestamp() {
+  $('#updated').textContent = ui.lastUpdate + ' ' + dateTime(info.generated);
+}
 function updateTime() {
   const stale = Date.now() - info.generated > 3 * 3600000;
-  $('#updated').textContent = '更新于 ' + dateTime(info.generated);
+  delete $('#updated').dataset.i18n;
+  showTimestamp();
   $('.sync').classList.toggle('stale', stale);
-  $('#status').textContent = stale ? '历史快照' : '每小时更新';
+  message($('#status'), stale ? 'snapshot' : 'hourly');
   $('#warning').hidden = !stale;
-  $('#warning').textContent = '数据已超过 3 小时未刷新，请核对上次更新时间及原始公告。';
+  message($('#warning'), 'stale');
 }
 async function checkUpdate() {
   updateTime();
@@ -1215,7 +1230,7 @@ async function checkUpdate() {
     if (opened) await openDetail(opened.id);
   } catch {
     $('#warning').hidden = false;
-    $('#warning').textContent = '检查站点更新失败，正在显示上次读取的快照。';
+    message($('#warning'), 'updateError');
   }
 }
 async function init() {
@@ -1232,11 +1247,9 @@ async function init() {
     window.addEventListener('hashchange', navigate);
   } catch (e) {
     console.error(e);
-    $('#updated').textContent = '数据不可用';
-    $('#empty').textContent =
-      'DecompressionStream' in window
-        ? '没有读到静态数据包。请检查 site/data 是否完整。'
-        : '请使用支持 gzip 解压的现代浏览器打开。';
+    message($('#updated'), 'unavailableData');
+    message($('#empty'), 'DecompressionStream' in window ? 'missingData' : 'unsupported');
   }
 }
+localize();
 init();

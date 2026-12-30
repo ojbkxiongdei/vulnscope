@@ -13,23 +13,27 @@
     <title>VulnScope · 漏洞情报</title>
     <link rel="icon" href="logo.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="style.css" />
+    <script defer src="i18n.js"></script>
     <script defer src="app.js"></script>
   </head>
   <body>
-    <a class="skip" href="#query">跳到漏洞搜索</a>
+    <a class="skip" href="#query" data-i18n="skip">跳到漏洞搜索</a>
     <header class="top">
       <div class="wrap top-inner">
-        <a class="brand" href="./" aria-label="VulnScope 首页"
+        <a class="brand" href="./" aria-label="VulnScope 首页" data-label="home"
           ><img width="35" height="38" src="logo.svg" alt="" />VulnScope</a
         >
-        <nav aria-label="主导航">
-          <a href="#overview" id="overview" aria-current="page"><i data-icon="activity"></i>漏洞动态</a>
-          <a href="#saved" id="saved"><i data-icon="bookmark"></i>我的收藏</a>
-          <button id="sources"><i data-icon="database"></i>数据来源</button>
+        <nav aria-label="主导航" data-label="navigation">
+          <a href="#overview" id="overview" aria-current="page">
+            <i data-icon="activity"></i><span data-i18n="overview">漏洞动态</span>
+          </a>
+          <a href="#saved" id="saved"><i data-icon="bookmark"></i><span data-i18n="saved">我的收藏</span></a>
+          <button id="sources"><i data-icon="database"></i><span data-i18n="sources">数据来源</span></button>
         </nav>
         <div class="utils">
-          <span class="sync"><span class="signal"></span><span id="status">每小时更新</span></span>
+          <span class="sync"><span class="signal"></span><span id="status" data-i18n="hourly">每小时更新</span></span>
           <span class="divide"></span>
+          <button class="language" lang="en"><i data-icon="globe"></i><span>English</span></button>
           <button id="theme" class="icon-btn" aria-label="切换到深色模式" title="切换到深色模式">
             <i data-icon="moon"></i>
           </button>
@@ -40,47 +44,50 @@
       <div class="page-head">
         <div class="heading">
           <h1 id="page-title">漏洞情报</h1>
-          <span id="last" class="last" title="北京时间 UTC+8"
-            ><i data-icon="refresh"></i><span id="updated">正在读取最新数据</span></span
+          <span id="last" class="last" title="北京时间 UTC+8" data-title="timezone"
+            ><i data-icon="refresh"></i><span id="updated" data-i18n="loadingLatest">正在读取最新数据</span></span
           >
         </div>
         <div class="actions">
           <div class="dropdown" id="period"></div>
-          <button class="primary" id="export" disabled><i data-icon="download"></i>导出数据</button>
+          <button class="primary" id="export" disabled>
+            <i data-icon="download"></i><span data-i18n="export">导出数据</span>
+          </button>
         </div>
       </div>
       <div id="warning" hidden role="status"></div>
-      <section class="summary" aria-label="情报概览">
+      <section class="summary" aria-label="情报概览" data-label="summary">
         <div class="chart-switch">
-          <button aria-pressed="true" aria-controls="trend">漏洞披露趋势</button>
-          <button aria-pressed="false" aria-controls="distribution">风险等级分布</button>
+          <button aria-pressed="true" aria-controls="trend" data-i18n="trend">漏洞披露趋势</button>
+          <button aria-pressed="false" aria-controls="distribution" data-i18n="distribution">风险等级分布</button>
         </div>
         <article class="panel trend" id="trend">
           <div class="chart-head">
-            <h2>漏洞披露趋势</h2>
+            <h2 data-i18n="trend">漏洞披露趋势</h2>
             <div class="keys">
-              <span><b></b>全部漏洞</span><span><b></b>高危及以上</span>
+              <span><b></b><span data-i18n="all">全部漏洞</span></span>
+              <span><b></b><span data-i18n="high">高危及以上</span></span>
             </div>
           </div>
-          <div id="plot" role="group" aria-label="按披露时间统计"></div>
+          <div id="plot" role="group" aria-label="按披露时间统计" data-label="byDate"></div>
         </article>
         <article class="panel distribution" id="distribution">
           <div class="chart-head">
-            <h2>风险等级分布</h2>
-            <button class="icon-btn" id="score-help" aria-label="风险评级说明" title="风险评级说明">
+            <h2 data-i18n="distribution">风险等级分布</h2>
+            <button class="icon-btn" id="score-help" data-label="scores" data-title="scores" aria-label="风险评级说明">
               <i data-icon="info"></i>
             </button>
           </div>
           <div class="risk-body">
             <div id="ring">
               <svg id="arcs" viewBox="0 0 180 180" aria-hidden="true"></svg>
-              <div><strong id="total">—</strong><span>漏洞总数</span></div>
+              <div><strong id="total">—</strong><span data-i18n="total">漏洞总数</span></div>
             </div>
             <div id="risk-list"></div>
           </div>
         </article>
       </section>
-      <section class="panel records" aria-label="漏洞列表">
+      <section class="panel records" aria-label="漏洞列表" data-label="records">
         <div class="toolbar">
           <div class="search">
             <i data-icon="search"></i>
@@ -88,6 +95,7 @@
               id="query"
               type="search"
               aria-label="搜索漏洞"
+              data-label="search"
               autocomplete="off"
               placeholder="搜索 CVE 编号、漏洞名称、产品或厂商"
             />
@@ -95,49 +103,56 @@
           </div>
           <div class="dropdown" id="severity"></div>
           <div class="dropdown" id="remedy"></div>
-          <button id="exploited" class="control" aria-pressed="false" title="仅查看 CISA 已知被利用漏洞">
-            <i data-icon="flame"></i>已被利用
+          <button id="exploited" class="control" aria-pressed="false" data-title="onlyExploited">
+            <i data-icon="flame"></i><span data-i18n="exploited">已被利用</span>
           </button>
-          <button id="reset" hidden>重置</button>
-          <div class="dropdown" id="order"></div>
+          <div class="list-tools">
+            <h2 data-i18n="records">漏洞列表</h2>
+            <button id="reset" hidden data-i18n="reset">重置</button>
+            <div class="dropdown" id="order"></div>
+          </div>
         </div>
         <div id="scope" hidden></div>
         <table>
           <thead>
             <tr>
-              <th>漏洞编号</th>
-              <th>漏洞名称</th>
-              <th>
-                <button data-sort="score">风险等级<i data-icon="sort"></i></button>
+              <th scope="col" data-i18n="id">漏洞编号</th>
+              <th scope="col" data-i18n="name">漏洞名称</th>
+              <th scope="col">
+                <button data-sort="score"><span data-i18n="severity">风险等级</span><i data-icon="sort"></i></button>
               </th>
-              <th>修复状态</th>
-              <th>
-                <button data-sort="date">披露时间<i data-icon="sort"></i></button>
+              <th scope="col" data-i18n="remedy">修复状态</th>
+              <th scope="col">
+                <button data-sort="date"><span data-i18n="published">披露时间</span><i data-icon="sort"></i></button>
               </th>
-              <th>收藏</th>
+              <th scope="col" data-i18n="save">收藏</th>
             </tr>
           </thead>
           <tbody id="rows"></tbody>
         </table>
-        <div id="empty" role="status">正在加载漏洞数据…</div>
+        <div id="empty" role="status" data-i18n="loading">正在加载漏洞数据…</div>
         <div class="paginator" hidden>
           <span id="result" aria-live="polite"></span>
           <div id="pages"></div>
         </div>
       </section>
       <footer>
-        <span>VulnScope · 公共漏洞情报</span
-        ><span>时间均为北京时间 (UTC+8)<a href="NOTICE.txt" target="_blank" rel="noopener">数据许可</a></span>
+        <span data-i18n="footer">VulnScope · 公共漏洞情报</span>
+        <span>
+          <span data-i18n="times">时间均为北京时间 (UTC+8)</span>
+          <a href="NOTICE.txt" target="_blank" rel="noopener" data-i18n="license">数据许可</a>
+        </span>
       </footer>
     </main>
     <dialog id="dialog" aria-labelledby="modal-heading">
       <div class="modal-head">
         <h2 id="modal-heading"></h2>
-        <button class="icon-btn" id="close" aria-label="关闭" autofocus><i data-icon="x"></i></button>
+        <button class="language" lang="en"><i data-icon="globe"></i><span>English</span></button>
+        <button class="icon-btn" id="close" data-label="close" aria-label="关闭" autofocus><i data-icon="x"></i></button>
       </div>
       <div id="body"></div>
     </dialog>
     <div id="toast" role="status" hidden></div>
-    <noscript>请开启 JavaScript 以读取本地漏洞数据。</noscript>
+    <noscript>请开启 JavaScript 以读取本地漏洞数据。<span lang="en">Enable JavaScript to load the local data.</span></noscript>
   </body>
 </html>

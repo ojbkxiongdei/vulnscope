@@ -151,7 +151,8 @@ p {
 .skip:focus {
   top: 8px;
 }
-.chart-switch {
+.chart-switch,
+.toolbar h2 {
   display: none;
 }
 .wrap {
@@ -237,7 +238,24 @@ nav [aria-current]:after {
 }
 .utils {
   margin-left: auto;
-  gap: 22px;
+  gap: 16px;
+}
+.language {
+  min-height: 36px;
+  padding: 0 8px;
+  gap: 6px;
+  color: var(--nav);
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: 8px;
+}
+.language:hover {
+  background: var(--light);
+  color: var(--blue);
+}
+.language .i {
+  width: 17px;
+  height: 17px;
 }
 .divide {
   width: 1px;
@@ -246,6 +264,7 @@ nav [aria-current]:after {
 }
 .sync {
   color: var(--nav);
+  white-space: nowrap;
   gap: 10px;
   font-size: 13px;
 }
@@ -597,6 +616,7 @@ h2 {
 }
 .search {
   width: 36%;
+  min-width: 0;
   max-width: 410px;
   gap: 10px;
   padding: 0 12px;
@@ -629,6 +649,9 @@ kbd {
 }
 .search:has(input:not(:placeholder-shown)) kbd {
   display: none;
+}
+.list-tools {
+  display: contents;
 }
 #order {
   margin-left: auto;
@@ -913,7 +936,14 @@ dialog::backdrop {
   background: var(--paper);
   padding: 16px 26px;
   justify-content: space-between;
+  gap: 8px;
   border-bottom: 1px solid var(--border);
+}
+.modal-head h2 {
+  overflow-wrap: anywhere;
+}
+.modal-head .language {
+  margin-left: auto;
 }
 #close {
   background: var(--soft);
@@ -1076,7 +1106,8 @@ dialog::backdrop {
   padding: 11px 22px;
   z-index: 10;
   border-radius: 9px;
-  white-space: nowrap;
+  width: max-content;
+  max-width: 92vw;
 }
 @media (min-width: 1450px) {
   #plot,
@@ -1093,7 +1124,18 @@ dialog::backdrop {
     height: 36px;
   }
 }
+@media (min-width: 961px) and (max-width: 1300px) {
+  html[lang='en'] .summary {
+    grid-template-columns: 1.4fr 1fr;
+  }
+}
 @media (max-width: 1160px) {
+  .top-inner {
+    gap: 40px;
+  }
+  nav {
+    gap: 28px;
+  }
   .wrap {
     width: 93%;
   }
@@ -1120,6 +1162,13 @@ dialog::backdrop {
   }
   .control {
     padding: 0 12px;
+  }
+  html[lang='en'] .search {
+    gap: 7px;
+    padding: 0 10px;
+  }
+  html[lang='en'] .search input::placeholder {
+    font-size: 13px;
   }
   th:first-child {
     width: 20%;
@@ -1148,7 +1197,7 @@ dialog::backdrop {
     gap: 34px;
   }
   .utils {
-    gap: 14px;
+    gap: 10px;
   }
   nav {
     gap: 24px;
@@ -1216,6 +1265,23 @@ dialog::backdrop {
   }
   .badge {
     padding-inline: 7px;
+  }
+  html[lang='en'] .sync,
+  html[lang='en'] .divide {
+    display: none;
+  }
+  :where(html[lang='en']) .heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 2px;
+  }
+  html[lang='en'] .search {
+    flex-basis: 100%;
+    max-width: 100%;
+  }
+  html[lang='en'] th:nth-child(3),
+  html[lang='en'] th:nth-child(4) {
+    width: 15%;
   }
 }
 @media (max-width: 820px) {
@@ -1481,17 +1547,16 @@ dialog::backdrop {
     padding: 0;
     height: 30px;
   }
-  .toolbar:before {
-    content: '漏洞列表';
+  .list-tools {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    gap: 6px;
+  }
+  .list-tools h2 {
+    display: block;
     font-size: 15px;
     font-weight: 600;
-    order: 5;
-  }
-  #reset {
-    order: 6;
-  }
-  #order {
-    order: 7;
   }
   #reset {
     padding: 3px 4px;
@@ -1592,7 +1657,33 @@ dialog::backdrop {
     gap: 6px;
   }
 }
+@media (max-width: 580px) {
+  html[lang='en'] .page-head {
+    flex-direction: column;
+    gap: 12px;
+  }
+  html[lang='en'] .actions:has(#period:not([hidden])) {
+    position: static;
+    width: 100%;
+    justify-content: space-between;
+  }
+  html[lang='en'] #period .menu {
+    left: 0;
+    right: auto;
+  }
+}
 @media (max-width: 420px) {
+  .sync,
+  .divide {
+    display: none;
+  }
+  html[lang='en'] .chart-switch {
+    gap: 10px;
+    left: 12px;
+  }
+  html[lang='en'] .chart-switch button {
+    font-size: 13px;
+  }
   .wrap {
     width: calc(100% - 24px);
   }
@@ -1624,11 +1715,30 @@ dialog::backdrop {
     margin-left: 0;
   }
 }
+@media (max-width: 380px) {
+  html[lang='en'] #exploited .i {
+    display: none;
+  }
+  html[lang='en'] :is(#severity, #remedy) .control,
+  html[lang='en'] #exploited {
+    padding-inline: 4px;
+  }
+}
 @media (max-width: 360px) {
   .brand {
     font-size: 19px;
   }
   .utils {
+    gap: 10px;
+  }
+  .actions .control,
+  .actions .primary {
+    padding-inline: 7px;
+  }
+  #ring strong {
+    font-size: 19px;
+  }
+  .risk-body {
     gap: 10px;
   }
   #exploited .i,
@@ -1646,6 +1756,18 @@ dialog::backdrop {
   }
   .toolbar .control {
     font-size: 12px !important;
+  }
+  html[lang='en'] .chart-switch button {
+    font-size: 12px;
+  }
+  html[lang='en'] nav .i {
+    display: none;
+  }
+  html[lang='en'] .list-tools h2 {
+    font-size: 14px;
+  }
+  html[lang='en'] #order .control .i:first-child {
+    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {
