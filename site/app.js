@@ -24,6 +24,7 @@ const paths = {
   activity: 'M2 12h5l4-9 4 18 3-9h4',
   bookmark: 'M6 3h12a1 1 0 0 1 1 1v17l-7-4.5L5 21V4a1 1 0 0 1 1-1z',
   database: 'M20 6c0 4-16 4-16 0s16-4 16 0v12c0 4-16 4-16 0V6M4 12c0 4 16 4 16 0',
+  grid: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
   globe:
     'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM2 12h20M12 2c-5.5 5.5-5.5 14.5 0 20 5.5-5.5 5.5-14.5 0-20Z',
   moon: 'M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z',
@@ -1122,8 +1123,22 @@ function showSources() {
     showSources,
   );
 }
+function showRelatedSites() {
+  panel(
+    ui.relatedSites,
+    '<div class="site-list">' +
+      external('https://ojbkxiongdei.github.io/core40/#home', ui.fitnessSite) +
+      external('https://ojbkxiongdei.github.io/safe-life/#top', ui.safetySite) +
+      external('https://ojbkxiongdei.github.io/moyu-writer/', ui.writingSite) +
+      external('https://ojbkxiongdei.github.io/cloudops-lab/', ui.cloudSite) +
+      external('https://ojbkxiongdei.github.io/vulnscope/', ui.vulnerabilitySite) +
+      '</div>',
+    showRelatedSites,
+  );
+}
 $('#score-help').onclick = showScores;
 $('#sources').onclick = showSources;
+$('#related-sites').onclick = showRelatedSites;
 $('.skip').onclick = (event) => {
   event.preventDefault();
   $('#query').focus();
